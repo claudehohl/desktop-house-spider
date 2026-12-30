@@ -28,20 +28,25 @@ On Android, the spider walks over the app that you used last. A finger scares it
 
 ## Light
 
-By default, the spider looks as in daylight. Add a switch that fits your room:
+By default, the spider looks as in daylight. You can choose the light that fits your room.
+
+**Android:** Tap with two fingers. The light changes from day to evening to night, and back to day. The app remembers it.
+
+**Computer:** Add a switch when you start the program:
 
 | Switch | Light |
 |---|---|
 | `--evening` | Dim, warm lamp |
 | `--night` | Dark room, only the screen gives light |
 
-Open a terminal in the folder with the unpacked program:
+Open a terminal in the folder with the program, for example for the night:
 
 | System | Command |
 |---|---|
 | Windows | `.\house-spider.exe --night` |
 | macOS | `open "House Spider.app" --args --night` |
 | Linux | `./house-spider --night` |
+| From source | `godot --path . --night` |
 
 ## Run from source
 
@@ -53,8 +58,6 @@ cd desktop-house-spider
 godot --headless --import   # only once
 godot --path .
 ```
-
-The switches for the light work here too, for example `godot --path . --night`.
 
 ## Linux application menu
 

@@ -8,6 +8,8 @@ const LAYER_BODY := 1
 const LAYER_SHADOW := 2
 ## No part is on this layer. A camera with it sees the backlight of the screen, see backlight.gdshaderinc.
 const LAYER_BACKLIGHT := 4
+## Only the lamp is on this layer. A camera without it saves the light and its shadow map.
+const LAYER_LAMP := 8
 const SIDES := 16
 
 ## Radius of each leg segment at its start, middle and end.

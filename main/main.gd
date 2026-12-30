@@ -1,6 +1,7 @@
 extends Node2D
 ## Window, scale, light and input. Any key or click quits the program.
 ## On a touch screen without a mouse, a finger scares the spider and "back" quits.
+## There, a tap with two fingers changes the light, because a phone cannot pass switches.
 ##
 ## Switches, with or without "--" before them:
 ##   --evening             dim, warm lamp: weak shadow, the screen shines through a little
@@ -46,6 +47,7 @@ const AMBIENT_COLOR: Array[Color] = [Color(0.85, 0.9, 1.0), Color(1.0, 0.92, 0.8
 const BACKLIGHT: Array[float] = [0.0, 0.55, 1.0]
 ## Shadow opacity per unit of light energy: a weaker light casts a weaker shadow.
 const SHADOW_PER_LIGHT := 0.10
+const LIGHT_FILE := "user://light.cfg"
 const RECORD_FRAMES := 10
 const RECORD_COLUMNS := 5
 const RECORD_STEP := 1.0 / 60.0
@@ -60,6 +62,8 @@ var _fine := false
 var _body_view: SubViewport
 var _shadow_view: SubViewport
 var _cameras: Array[Camera3D] = []
+## Holds all views and sprites, so that _change_light() can replace them.
+var _stage: Node2D
 var _body_sprite: Sprite2D
 var _shadow_sprite: Sprite2D
 var _label: Label
@@ -73,6 +77,7 @@ var _record_folder := ""
 
 
 func _ready() -> void:
+	_load_light()
 	_read_arguments()
 	if _record_folder != "":
 		get_window().mode = Window.MODE_WINDOWED
@@ -116,10 +121,30 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		_behavior.pointer_moved(_to_mm(event.position), event.velocity.length() / _pixels_per_mm)
+	elif event is InputEventScreenTouch and event.pressed and event.index == 1:
+		_change_light()
 	elif event is InputEventScreenTouch or event is InputEventScreenDrag:
 		_behavior.pointer_moved(_to_mm(event.position), 0.0)
 	elif event.is_pressed() and _age > GRACE_SECONDS:
 		get_tree().quit()
+
+
+func _load_light() -> void:
+	var file := ConfigFile.new()
+	if OS.has_feature("mobile") and file.load(LIGHT_FILE) == OK:
+		_mode = clampi(file.get_value("light", "mode", Mode.DAY), Mode.DAY, Mode.NIGHT) as Mode
+
+
+## Day, evening, night, and day again. The next start uses the same light.
+func _change_light() -> void:
+	_mode = (_mode + 1) % Mode.size() as Mode
+	_body_view.remove_child(_spider)
+	_stage.queue_free()
+	_cameras.clear()
+	_build_views()
+	var file := ConfigFile.new()
+	file.set_value("light", "mode", _mode)
+	file.save(LIGHT_FILE)
 
 
 ## Android rounds the density that Godot returns to a step such as 480, and the user can change it
@@ -202,16 +227,20 @@ func _to_mm(pixel: Vector2) -> Vector2:
 
 
 func _build_views() -> void:
+	_stage = Node2D.new()
+	add_child(_stage)
 	var shadow_scaling := minf(COARSE_SHADOW / _pixels_per_mm, 1.0) if _fine else 1.0
 	_shadow_view = _make_view(shadow_scaling, Spider.LAYER_SHADOW)
-	var body_layers := Spider.LAYER_BODY
+	var body_layers := Spider.LAYER_BODY | Spider.LAYER_LAMP
 	if _mode == Mode.NIGHT:
 		body_layers |= Spider.LAYER_BACKLIGHT
 	_body_view = _make_view(_supersampling, body_layers)
 	# At night the body view already holds the backlight. Only the evening needs both pictures.
 	var backlight_view := _body_view
 	if _mode == Mode.EVENING:
-		backlight_view = _make_view(_supersampling, Spider.LAYER_BODY | Spider.LAYER_BACKLIGHT)
+		# On a fine screen, half the density shows no difference, and a phone gets more frames.
+		var backlight_scaling := 0.5 if _fine else float(_supersampling)
+		backlight_view = _make_view(backlight_scaling, Spider.LAYER_BODY | Spider.LAYER_BACKLIGHT)
 	var world := World3D.new()
 	_body_view.world_3d = world
 	_shadow_view.world_3d = world
@@ -225,6 +254,7 @@ func _build_views() -> void:
 	light.light_energy = LAMP_ENERGY[_mode]
 	light.light_color = LAMP_COLOR[_mode]
 	light.light_angular_distance = 3.0
+	light.layers = Spider.LAYER_LAMP
 	light.shadow_enabled = true
 	light.visible = LAMP_ENERGY[_mode] > 0.0
 	light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -243,7 +273,7 @@ func _build_views() -> void:
 	if _show_fps:
 		_label = Label.new()
 		_label.position = Vector2(20, 60)
-		add_child(_label)
+		_stage.add_child(_label)
 
 
 ## Moves the shadow shader into a small view of its own. Returns a sprite that enlarges the result.
@@ -253,7 +283,7 @@ func _soften_in_view(shadow: Sprite2D) -> Sprite2D:
 	view.size = _shadow_view.size
 	view.transparent_bg = true
 	view.disable_3d = true
-	add_child(view)
+	_stage.add_child(view)
 	shadow.reparent(view, false)
 	# Godot draws inner views first. Side by side, the shadow would be one frame late.
 	_shadow_view.reparent(view)
@@ -272,8 +302,8 @@ func _make_view(scaling: float, layer: int) -> SubViewport:
 	# Also draws while hidden at first, so the first appearance does not stutter.
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	get_tree().create_timer(GRACE_SECONDS).timeout.connect(
-			func() -> void: view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE)
-	add_child(view)
+			view.set.bind("render_target_update_mode", SubViewport.UPDATE_WHEN_VISIBLE))
+	_stage.add_child(view)
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color(0, 0, 0, 0)
@@ -305,7 +335,7 @@ func _make_sprite(view: SubViewport, shader: String, factor: float) -> Sprite2D:
 		var material := ShaderMaterial.new()
 		material.shader = load(shader)
 		sprite.material = material
-	add_child(sprite)
+	_stage.add_child(sprite)
 	return sprite
 
 
