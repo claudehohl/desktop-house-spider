@@ -40,7 +40,8 @@ pointing/emulate_mouse_from_touch.android=false
 
 [rendering]
 
-renderer/rendering_method.mobile="forward_plus"
+renderer/rendering_method.mobile="gl_compatibility"
+lights_and_shadows/directional_shadow/size.mobile=1024
 textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0, 0, 0, 0)
 viewport/transparent_background=true

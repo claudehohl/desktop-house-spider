@@ -3,6 +3,7 @@ shader_type spatial;
 render_mode cull_disabled;
 
 #include "backlight.gdshaderinc"
+#include "color.gdshaderinc"
 
 // 0 leg, 1 carapace, 2 abdomen, 3 eye
 uniform int part = 0;
@@ -100,8 +101,9 @@ void fragment() {
 		// The rims catch the screen light directly. The top only gets what the room reflects.
 		float edge = 1.0 - clamp(abs(NORMAL.z), 0.0, 1.0);
 		float albedo = dot(ALBEDO, vec3(0.333));
-		EMISSION = vec3(albedo * (0.22 + 0.8 * edge) + 0.08 * pow(edge, 4.0));
+		EMISSION = for_renderer(vec3(albedo * (0.22 + 0.8 * edge) + 0.08 * pow(edge, 4.0)));
 		ALBEDO = vec3(0.0);
 		SPECULAR = 0.0;
 	}
+	ALBEDO = for_renderer(ALBEDO);
 }

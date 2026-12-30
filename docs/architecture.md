@@ -190,10 +190,10 @@ For this reason a second camera records only the shadow copy.
 
 `shadow.gdshader` then calculates each pixel:
 
-1. It takes 48 samples in a radius of 2.6 mm and finds the average height.
+1. It takes 48 samples (16 on a phone) in a radius of 2.6 mm and finds the average height.
 2. It calculates the radius of the soft edge:\
    **radius = 0.12 mm + 0.24 × height, at most 2.6 mm**
-3. It takes 128 samples in this radius. The more samples hit the spider, the darker the pixel.
+3. It takes 128 samples in this radius (48 on a phone). The more samples hit the spider, the darker the pixel.
 
 A foot touches the screen, so its shadow is sharp.\
 The body is higher, so its shadow has a wide, soft edge.
@@ -206,7 +206,7 @@ Code: [`shadow_caster.gdshader`](../spider/shadow_caster.gdshader), [`shadow.gds
 
 The window covers the whole screen, but the spider only needs a small part of it:
 
-1. The cameras follow the spider and only see 92 × 92 mm.
+1. The cameras follow the spider and only see 76 × 76 mm.
 2. The square snaps to whole pixels, otherwise the hairs shimmer.
 3. The body camera draws in double size, and the picture then shrinks to half. This gives fine hairs.
 4. The shadow lies below the body, and the rest of the window stays transparent.
@@ -216,9 +216,9 @@ An example with 109 dpi and 2560 × 1440 pixels:
 | Value | Meaning |
 |---|---|
 | 4.29 pixels | per millimetre |
-| 396 × 396 | pixels in the square on the screen |
-| 792 × 792 | pixels in the body camera |
-| 4.3 % | of the screen area |
+| 328 × 328 | pixels in the square on the screen |
+| 656 × 656 | pixels in the body camera |
+| 2.9 % | of the screen area |
 
 Code: [`main.gd`](../main/main.gd), `_build_views()`
 
@@ -291,6 +291,7 @@ Code: [`main.gd`](../main/main.gd), [`test_gait.gd`](../tests/test_gait.gd)
 | [`chitin.gdshader`](../spider/chitin.gdshader) | Colour and pattern of the legs, back, abdomen and eyes |
 | [`hair.gdshader`](../spider/hair.gdshader) | Colour of the hairs. At night their tips let some light through. |
 | [`backlight.gdshaderinc`](../spider/backlight.gdshaderinc) | Tells the two shaders above if a camera records the screen light |
+| [`color.gdshaderinc`](../spider/color.gdshaderinc) | Converts the colours for the OpenGL renderer on phones |
 | [`shadow_caster.gdshader`](../spider/shadow_caster.gdshader) | Presses the shadow copy flat and stores the height in red |
 | [`shadow.gdshader`](../main/shadow.gdshader) | Makes the shadow soft |
 | [`composite.gdshader`](../main/composite.gdshader) | Puts the body into the window, by day and at night |

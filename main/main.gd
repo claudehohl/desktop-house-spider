@@ -1,6 +1,6 @@
 extends Node2D
 ## Window, scale, light and input. Any key or click quits the program.
-## On a touch screen without a mouse, a finger scares the spider and the back gesture quits.
+## On a touch screen without a mouse, a finger scares the spider and "back" quits.
 ##
 ## Switches, with or without "--" before them:
 ##   --evening             dim, warm lamp: weak shadow, the screen shines through a little
@@ -17,14 +17,22 @@ const Spider := preload("res://spider/body.gd")
 
 enum Mode { DAY, EVENING, NIGHT }
 
+## Phones reach this only with the OpenGL renderer, see project.godot. With Vulkan, a Mali-G57
+## stops at 90.
 const MAX_FPS := 120
 const IDLE_FPS := 30
 const GRACE_SECONDS := 1.0
 const SUPERSAMPLING := 2
 ## Above this pixel density, as on phones, supersampling costs a lot and shows no difference.
 const FINE_DPI := 300
-## Edge length of the view around the spider: leg span, stretched legs and shadow.
-const VIEW_MM := 92.0
+## Pixels per mm of the shadow above FINE_DPI. The shadow shader reads many pixels for each pixel
+## that it draws: at the full density of a phone, the shadow takes more than half of the frame time.
+const COARSE_SHADOW := 4.0
+## Edge length of the view around the spider: stretched legs and shadow reach 35 mm.
+const VIEW_MM := 76.0
+## Hairs and penumbra around the leg joints, and the half length of the body.
+const EDGE_MM := 2.8
+const BODY_MM := 14.0
 ## Shadow offset per mm of height. The light comes from the top left.
 const SHADOW_OFFSET := Vector2(0.38, -0.55)
 
@@ -48,6 +56,7 @@ var _spider := Spider.new()
 var _pixels_per_mm := 4.2
 var _view_pixels := 384
 var _supersampling := SUPERSAMPLING
+var _fine := false
 var _body_view: SubViewport
 var _shadow_view: SubViewport
 var _cameras: Array[Camera3D] = []
@@ -75,9 +84,10 @@ func _ready() -> void:
 	OS.low_processor_usage_mode = _record_folder == ""
 
 	# The pixel density gives the real-life size. Implausible values are clamped.
-	var dpi := clampi(DisplayServer.screen_get_dpi(get_window().current_screen), 72, 600)
+	var dpi := clampf(_screen_dpi(), 72.0, 600.0)
 	_pixels_per_mm = dpi / 25.4 * _zoom
-	if dpi > FINE_DPI:
+	_fine = dpi > FINE_DPI
+	if _fine:
 		_supersampling = 1
 	_view_pixels = ceili(VIEW_MM * _pixels_per_mm * 0.5) * 2
 	_build_views()
@@ -110,6 +120,21 @@ func _input(event: InputEvent) -> void:
 		_behavior.pointer_moved(_to_mm(event.position), 0.0)
 	elif event.is_pressed() and _age > GRACE_SECONDS:
 		get_tree().quit()
+
+
+## Android rounds the density that Godot returns to a step such as 480, and the user can change it
+## in the settings. The real one is only in the text form of the display metrics, because Godot
+## cannot read the fields of a Java object.
+func _screen_dpi() -> float:
+	var dpi := float(DisplayServer.screen_get_dpi(get_window().current_screen))
+	if not Engine.has_singleton("AndroidRuntime"):
+		return dpi
+	var activity: Object = Engine.get_singleton("AndroidRuntime").getActivity()
+	var metrics: String = activity.getResources().getDisplayMetrics().toString()
+	var found := RegEx.create_from_string("xdpi=([0-9.]+)").search(metrics)
+	var real := found.get_string(1).to_float() if found else 0.0
+	# Some devices report nonsense.
+	return real if real > dpi * 0.5 and real < dpi * 2.0 else dpi
 
 
 ## Full screen on macOS moves the window to an empty space of its own, without the other windows.
@@ -145,6 +170,27 @@ func _advance(delta: float) -> void:
 		camera.position = Vector3(center.x, center.y, 50.0)
 	_body_sprite.position = pixel
 	_shadow_sprite.position = pixel
+	_crop_sprites()
+
+
+## Draws only the part of the views that the spider covers. On a phone, empty pixels cost time too.
+func _crop_sprites() -> void:
+	var low := Vector2.ONE * -BODY_MM
+	var high := Vector2.ONE * BODY_MM
+	for leg in _gait.legs:
+		for joint: Vector3 in leg.points:
+			var point := Vector2(joint.x, joint.y) - _behavior.position
+			var shadow := point + SHADOW_OFFSET * maxf(joint.z, 0.0)
+			low = low.min(point).min(shadow)
+			high = high.max(point).max(shadow)
+	var covered := Rect2(low.x, -high.y, high.x - low.x, high.y - low.y).grow(EDGE_MM)
+	for sprite: Sprite2D in [_body_sprite, _shadow_sprite]:
+		var size := sprite.texture.get_size()
+		var density := _pixels_per_mm / sprite.scale.x
+		var region := Rect2(covered.position * density + size * 0.5, covered.size * density)
+		region = region.intersection(Rect2(Vector2.ZERO, size))
+		sprite.region_rect = Rect2(region.position.floor(), region.size.ceil())
+		sprite.offset = sprite.region_rect.position - size * 0.5
 
 
 func _to_pixels(point: Vector2) -> Vector2:
@@ -156,7 +202,8 @@ func _to_mm(pixel: Vector2) -> Vector2:
 
 
 func _build_views() -> void:
-	_shadow_view = _make_view(1, Spider.LAYER_SHADOW)
+	var shadow_scaling := minf(COARSE_SHADOW / _pixels_per_mm, 1.0) if _fine else 1.0
+	_shadow_view = _make_view(shadow_scaling, Spider.LAYER_SHADOW)
 	var body_layers := Spider.LAYER_BODY
 	if _mode == Mode.NIGHT:
 		body_layers |= Spider.LAYER_BACKLIGHT
@@ -184,8 +231,10 @@ func _build_views() -> void:
 	light.directional_shadow_max_distance = 80.0
 
 	_shadow_sprite = _make_sprite(_shadow_view, "res://main/shadow.gdshader", 1.0)
-	_shadow_sprite.material.set_shader_parameter("pixels_per_mm", _pixels_per_mm)
+	_shadow_sprite.material.set_shader_parameter("pixels_per_mm", _shadow_view.size.x / _cameras[0].size)
 	_shadow_sprite.material.set_shader_parameter("strength", LAMP_ENERGY[_mode] * SHADOW_PER_LIGHT)
+	if _fine:
+		_shadow_sprite = _soften_in_view(_shadow_sprite)
 	_body_sprite = _make_sprite(_body_view, "res://main/composite.gdshader", 1.0 / _supersampling)
 	_body_sprite.material.set_shader_parameter("lamp", LAMP_ENERGY[_mode] > 0.0)
 	_body_sprite.material.set_shader_parameter("backlight", BACKLIGHT[_mode])
@@ -197,11 +246,29 @@ func _build_views() -> void:
 		add_child(_label)
 
 
-func _make_view(scaling: int, layer: int) -> SubViewport:
+## Moves the shadow shader into a small view of its own. Returns a sprite that enlarges the result.
+func _soften_in_view(shadow: Sprite2D) -> Sprite2D:
+	shadow.region_enabled = false
 	var view := SubViewport.new()
-	view.size = Vector2i.ONE * _view_pixels * scaling
+	view.size = _shadow_view.size
 	view.transparent_bg = true
-	view.msaa_3d = Viewport.MSAA_8X if scaling > 1 else Viewport.MSAA_4X
+	view.disable_3d = true
+	add_child(view)
+	shadow.reparent(view, false)
+	# Godot draws inner views first. Side by side, the shadow would be one frame late.
+	_shadow_view.reparent(view)
+	var sprite := _make_sprite(view, "", float(_view_pixels) / view.size.x)
+	var material := CanvasItemMaterial.new()
+	material.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	sprite.material = material
+	return sprite
+
+
+func _make_view(scaling: float, layer: int) -> SubViewport:
+	var view := SubViewport.new()
+	view.size = Vector2i.ONE * ceili(_view_pixels * scaling)
+	view.transparent_bg = true
+	view.msaa_3d = Viewport.MSAA_8X if scaling > 1.0 else Viewport.MSAA_4X
 	# Also draws while hidden at first, so the first appearance does not stutter.
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	get_tree().create_timer(GRACE_SECONDS).timeout.connect(
@@ -231,9 +298,13 @@ func _make_sprite(view: SubViewport, shader: String, factor: float) -> Sprite2D:
 	sprite.texture = view.get_texture()
 	sprite.scale = Vector2.ONE * factor
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var material := ShaderMaterial.new()
-	material.shader = load(shader)
-	sprite.material = material
+	# See _crop_sprites().
+	sprite.region_enabled = true
+	sprite.centered = false
+	if shader != "":
+		var material := ShaderMaterial.new()
+		material.shader = load(shader)
+		sprite.material = material
 	add_child(sprite)
 	return sprite
 

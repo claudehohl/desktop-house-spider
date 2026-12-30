@@ -20,6 +20,8 @@ const INNER_MARGIN := 38.0
 ## A phone is narrower than two margins. There the margin is at most this share of the side,
 ## and the legs may leave the screen.
 const MAX_MARGIN_SHARE := 0.35
+## A shorter way is no walk. See _inside_near().
+const MIN_WAY := 15.0
 const FEAR_RADIUS := 42.0
 const FEAR_RADIUS_FAST := 75.0
 const FAST_POINTER := 500.0
@@ -221,7 +223,11 @@ func _inside_near(distance: float, spread: float) -> Vector2:
 		var candidate := position + Vector2.from_angle(heading + randfn(0.0, spread * 0.5)) * distance
 		if inner.has_point(candidate):
 			return candidate
-	return position.lerp(inner.get_center(), randf_range(0.3, 0.8))
+	var inwards := position.lerp(inner.get_center(), randf_range(0.3, 0.8))
+	if inwards.distance_to(position) > MIN_WAY:
+		return inwards
+	# On a phone, few targets fit, and the spider often sits near the centre already.
+	return inner.position + inner.size * Vector2(randf(), randf())
 
 
 func _edge_point(edge: int) -> Vector2:

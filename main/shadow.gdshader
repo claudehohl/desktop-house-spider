@@ -7,8 +7,14 @@ uniform float pixels_per_mm = 4.2;
 uniform float strength = 0.245;
 
 const float MAX_BLUR = 2.6; // mm
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+// Phones: more samples cost frames there.
+const int SEARCH = 16;
+const int SAMPLES = 48;
+#else
 const int SEARCH = 48;
 const int SAMPLES = 128;
+#endif
 
 vec2 spiral(int i, int count) {
 	float r = sqrt((float(i) + 0.5) / float(count));

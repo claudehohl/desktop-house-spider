@@ -2,6 +2,8 @@ shader_type spatial;
 // Flattens the part along the light onto the screen plane. Red holds the height above it.
 render_mode unshaded, cull_disabled, shadows_disabled;
 
+#include "color.gdshaderinc"
+
 uniform vec2 offset_per_height = vec2(0.4, -0.5);
 
 varying float height;
@@ -16,5 +18,5 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = vec3(height / 16.0);
+	ALBEDO = for_renderer(vec3(height / 16.0));
 }

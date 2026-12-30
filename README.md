@@ -24,7 +24,7 @@ Get the program from the [releases](https://github.com/claudehohl/desktop-house-
 | Linux | `linux-x86_64.tar.gz` | Unpack it and start `house-spider`. |
 | Android | `android-arm64.apk` | Allow the installation from your browser or file manager. |
 
-On Android, the spider walks over the app that you used last. A finger scares it, and the back gesture quits. It keeps its real size, so it has little room on a phone.
+On Android, the spider walks over the app that you used last. A finger scares it. To quit, use the back button or the back gesture. It keeps its real size, so it has little room on a phone.
 
 ## Light
 
