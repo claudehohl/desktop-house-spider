@@ -10,8 +10,8 @@ Actions=Evening;Night;
 
 [Desktop Action Evening]
 Name=In the Evening
-Exec=godot --path /path/to/desktop-house-spider -- --evening
+Exec=godot --path /path/to/desktop-house-spider --evening
 
 [Desktop Action Night]
 Name=At Night
-Exec=godot --path /path/to/desktop-house-spider -- --night
+Exec=godot --path /path/to/desktop-house-spider --night

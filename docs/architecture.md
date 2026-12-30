@@ -254,7 +254,7 @@ Code: [`backlight.gdshaderinc`](../spider/backlight.gdshaderinc), [`composite.gd
 | 1.2 s | until the spider first runs in from the edge. After that it stays on the screen. |
 | 1.0 s | grace period. After it, a key or a click quits the program. |
 
-These switches come after `--`, for example `godot --path . -- --fps`:
+Add these switches at the end, for example `godot --path . --fps`:
 
 | Switch | Effect |
 |---|---|

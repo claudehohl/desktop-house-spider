@@ -2,7 +2,7 @@ extends Node2D
 ## Window, scale, light and input. Any key or click quits the program.
 ## On a touch screen without a mouse, a finger scares the spider and the back gesture quits.
 ##
-## Switches (after "--"):
+## Switches, with or without "--" before them:
 ##   --evening             dim, warm lamp: weak shadow, the screen shines through a little
 ##   --night               dark room: backlit by the screen, no shadow
 ## Test switches:
@@ -239,25 +239,35 @@ func _make_sprite(view: SubViewport, shader: String, factor: float) -> Sprite2D:
 
 
 func _read_arguments() -> void:
+	# Without "--", Godot mixes in switches of its own. An unknown one is not an error there.
+	for argument in OS.get_cmdline_args():
+		_read_argument(argument)
 	for argument in OS.get_cmdline_user_args():
-		if argument == "--evening":
-			_mode = Mode.EVENING
-		elif argument == "--night":
-			_mode = Mode.NIGHT
-		elif argument == "--fps":
-			_show_fps = true
-		elif argument == "--large":
-			_zoom = 4.0
-		elif argument.begins_with("--capture="):
-			_record_folder = argument.trim_prefix("--capture=")
-		elif argument.begins_with("--state="):
-			var state_name := argument.trim_prefix("--state=")
-			if Behavior.NAMES.has(state_name):
-				_forced = Behavior.NAMES[state_name]
-			else:
-				push_error("--state expects: " + ", ".join(Behavior.NAMES.keys()))
-		else:
+		if not _read_argument(argument):
 			push_error("Unknown switch: " + argument)
+
+
+## Returns false if the switch is unknown.
+func _read_argument(argument: String) -> bool:
+	if argument == "--evening":
+		_mode = Mode.EVENING
+	elif argument == "--night":
+		_mode = Mode.NIGHT
+	elif argument == "--fps":
+		_show_fps = true
+	elif argument == "--large":
+		_zoom = 4.0
+	elif argument.begins_with("--capture="):
+		_record_folder = argument.trim_prefix("--capture=")
+	elif argument.begins_with("--state="):
+		var state_name := argument.trim_prefix("--state=")
+		if Behavior.NAMES.has(state_name):
+			_forced = Behavior.NAMES[state_name]
+		else:
+			push_error("--state expects: " + ", ".join(Behavior.NAMES.keys()))
+	else:
+		return false
+	return true
 
 
 ## Uses a fixed time step and lays the frames side by side on a light grey background.

@@ -26,6 +26,23 @@ Get the program from the [releases](https://github.com/claudehohl/desktop-house-
 
 On Android, the spider walks over the app that you used last. A finger scares it, and the back gesture quits. It keeps its real size, so it has little room on a phone.
 
+## Light
+
+By default, the spider looks as in daylight. Add a switch that fits your room:
+
+| Switch | Light |
+|---|---|
+| `--evening` | Dim, warm lamp |
+| `--night` | Dark room, only the screen gives light |
+
+Open a terminal in the folder with the unpacked program:
+
+| System | Command |
+|---|---|
+| Windows | `.\house-spider.exe --night` |
+| macOS | `open "House Spider.app" --args --night` |
+| Linux | `./house-spider --night` |
+
 ## Run from source
 
 You need Godot 4.7.
@@ -37,15 +54,7 @@ godot --headless --import   # only once
 godot --path .
 ```
 
-Select the light that fits your room:
-
-| Command | Light |
-|---|---|
-| `godot --path .` | Day |
-| `godot --path . -- --evening` | Dim, warm lamp |
-| `godot --path . -- --night` | Dark room, only the screen gives light |
-
-The downloaded program takes the same switches, for example `house-spider -- --night`.
+The switches for the light work here too, for example `godot --path . --night`.
 
 ## Linux application menu
 
