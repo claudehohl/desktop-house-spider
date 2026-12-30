@@ -1,0 +1,139 @@
+name: Release
+
+# A version tag builds the programs and publishes them as a release.
+# A manual start only builds them, as a test.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: 4.7.2
+
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Godot
+        run: bash .github/install-godot.sh linux_release.x86_64 windows_release_x86_64.exe macos.zip
+
+      - name: Set the version
+        if: github.ref_type == 'tag'
+        run: sed -i "s/^config\/version=.*/config\/version=\"${GITHUB_REF_NAME#v}\"/" project.godot
+
+      - name: Test the gait
+        run: |
+          godot --headless --import
+          godot --headless --script res://tests/test_gait.gd -- --seed=1 --seconds=200
+
+      - name: Export
+        run: |
+          mkdir -p build/linux build/windows build/macos
+          godot --headless --export-release "Linux"
+          godot --headless --export-release "Windows Desktop"
+          godot --headless --export-release "macOS"
+          test -s build/linux/house-spider
+          test -s build/windows/house-spider.exe
+          test -s build/macos/desktop-house-spider-macos-universal.zip
+
+      - name: Pack
+        run: |
+          # The Godot license requires its notice in every copy of the engine.
+          curl -fsSL --retry 3 -o build/GODOT_COPYRIGHT.txt \
+            "https://raw.githubusercontent.com/godotengine/godot/$GODOT_VERSION-stable/COPYRIGHT.txt"
+          mkdir dist
+          cp build/macos/*.zip build/GODOT_COPYRIGHT.txt dist/
+          zip -q -j dist/desktop-house-spider-macos-universal.zip LICENSE build/GODOT_COPYRIGHT.txt
+          for system in linux windows; do
+            cp LICENSE build/GODOT_COPYRIGHT.txt "build/$system/"
+          done
+          tar -C build/linux -czf dist/desktop-house-spider-linux-x86_64.tar.gz .
+          (cd build/windows && zip -q ../../dist/desktop-house-spider-windows-x86_64.zip ./*)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop
+          path: dist/
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Godot
+        run: bash .github/install-godot.sh android_release.apk android_debug.apk android_source.zip
+
+      - name: Install the Android build tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" "platforms;android-36" "build-tools;36.1.0"
+
+      - name: Set the version
+        run: |
+          # Android only installs an update when this number is higher than before.
+          sed -i "s/^version\/code=.*/version\/code=$GITHUB_RUN_NUMBER/" export_presets.cfg
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            sed -i "s/^config\/version=.*/config\/version=\"${GITHUB_REF_NAME#v}\"/" project.godot
+          fi
+
+      - name: Export
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          keystore="$RUNNER_TEMP/release.keystore"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            base64 --decode <<< "$KEYSTORE_BASE64" > "$keystore"
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "::error::A release needs the secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD."
+            exit 1
+          else
+            echo "::warning::No signing key: this test build uses a temporary one."
+            KEYSTORE_PASSWORD=temporary
+            keytool -genkeypair -keystore "$keystore" -alias spider -keyalg RSA -keysize 2048 \
+              -validity 30 -storepass "$KEYSTORE_PASSWORD" -dname "CN=Test"
+          fi
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$keystore"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER=spider
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEYSTORE_PASSWORD"
+          mkdir -p build/android
+          godot --headless --import
+          godot --headless --install-android-build-template --export-release "Android"
+          test -s build/android/desktop-house-spider-android-arm64.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android
+          path: build/android/*.apk
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes

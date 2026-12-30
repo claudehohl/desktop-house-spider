@@ -1,0 +1,64 @@
+# Desktop House Spider
+
+A life-size house spider that walks over your open windows and flees from your mouse. Made with [Godot](https://godotengine.org).
+
+![The spider by day, in the evening and at night](docs/img/light-modes.webp)
+
+- The spider sits still for a long time, and then it runs.
+- It gets its real size from the pixel density of your screen.
+- Its shadow falls on the windows below.
+- A key or a click quits the program.
+
+## How it works
+
+See [docs/architecture.md](docs/architecture.md): animated drawings show the behaviour, the gait, the hairs and the shadow.
+
+## Download
+
+Get the program from the [releases](https://github.com/claudehohl/desktop-house-spider/releases/latest). You do not need Godot.
+
+| System | File | First start |
+|---|---|---|
+| Windows | `windows-x86_64.zip` | The program is not signed. If Windows shows a warning, select "More info" and "Run anyway". |
+| macOS | `macos-universal.zip` | The program is not notarized. If macOS blocks it, allow it in System Settings, "Privacy & Security". |
+| Linux | `linux-x86_64.tar.gz` | Unpack it and start `house-spider`. |
+| Android | `android-arm64.apk` | Allow the installation from your browser or file manager. |
+
+On Android, the spider walks over the app that you used last. A finger scares it, and the back gesture quits. It keeps its real size, so it has little room on a phone.
+
+## Run from source
+
+You need Godot 4.7.
+
+```sh
+git clone https://github.com/claudehohl/desktop-house-spider
+cd desktop-house-spider
+godot --headless --import   # only once
+godot --path .
+```
+
+Select the light that fits your room:
+
+| Command | Light |
+|---|---|
+| `godot --path .` | Day |
+| `godot --path . -- --evening` | Dim, warm lamp |
+| `godot --path . -- --night` | Dark room, only the screen gives light |
+
+The downloaded program takes the same switches, for example `house-spider -- --night`.
+
+## Linux application menu
+
+This adds the spider to your menu. Run it in the project folder:
+
+```sh
+mkdir -p ~/.local/share/applications
+sed "s|/path/to/desktop-house-spider|$PWD|" desktop-house-spider.desktop \
+  > ~/.local/share/applications/desktop-house-spider.desktop
+```
+
+The path to the project folder must not contain spaces.
+
+## License
+
+[GPL-3.0](LICENSE)
