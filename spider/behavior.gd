@@ -20,8 +20,9 @@ const INNER_MARGIN := 38.0
 ## A phone is narrower than two margins. There the margin is at most this share of the side,
 ## and the legs may leave the screen.
 const MAX_MARGIN_SHARE := 0.35
-## A shorter way is no walk. See _inside_near().
+## A target that is nearer than this is no target.
 const MIN_WAY := 15.0
+const FLEE_TARGETS := 32
 const FEAR_RADIUS := 42.0
 const FEAR_RADIUS_FAST := 75.0
 const FAST_POINTER := 500.0
@@ -172,9 +173,14 @@ func _flee() -> void:
 	var best := -INF
 	_target = inner.get_center()
 	var shortest := minf(80.0, inner.size.length() * 0.5)
-	for i in 32:
+	for i in FLEE_TARGETS * 2:
 		var candidate := position + Vector2.from_angle(away + randf_range(-2.4, 2.4)) * randf_range(shortest, 260.0)
-		if not inner.has_point(candidate):
+		if i >= FLEE_TARGETS:
+			if best > -INF:
+				break
+			# On a phone, often no target fits that far away. Then a nearer one will do.
+			candidate = inner.position + inner.size * Vector2(randf(), randf())
+		if not inner.has_point(candidate) or candidate.distance_to(position) < MIN_WAY:
 			continue
 		# In a corner the only way out is past the pointer, so keep as far away as possible.
 		var closest := Geometry2D.get_closest_point_to_segment(_threat, position, candidate)
